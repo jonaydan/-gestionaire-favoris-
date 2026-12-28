@@ -9,12 +9,28 @@ const listeFavoris = document.querySelector('#listeFavoris');
 // Tableau pour stocker les favoris
 let favoris = [];
 
+/**
+ * Échappe le HTML pour éviter l'injection depuis un titre ou une URL saisis.
+ * @param {string} valeur
+ * @returns {string}
+ */
+function echapper(valeur) {
+  return String(valeur)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 // Charger les favoris depuis le localStorage
 function chargerFavoris() {
   const favorisString = localStorage.getItem('favoris');
-  if (favorisString !== null) {
-    favoris = JSON.parse(favorisString);
-  } else {
+  try {
+    favoris = favorisString !== null ? JSON.parse(favorisString) : [];
+  } catch (error) {
+    // Données corrompues dans le localStorage : on repart d'une liste vide
+    console.error('Favoris illisibles dans le localStorage :', error);
     favoris = [];
   }
   afficherFavoris();
@@ -32,24 +48,25 @@ function afficherFavoris() {
 
   favoris
     .filter(favori => categorieSelectionnee === 'toutes' || favori.categorie === categorieSelectionnee)
-    .forEach((favori, index) => {
+    .forEach((favori) => {
       const favoriElement = document.createElement('div');
       favoriElement.className = 'favori';
       favoriElement.innerHTML = `
-        <a href="${favori.url}" target="_blank">${favori.titre}</a>
-        <p><small>Catégorie: ${favori.categorie}</small></p>
+        <a href="${echapper(favori.url)}" target="_blank" rel="noopener noreferrer">${echapper(favori.titre)}</a>
+        <p><small>Catégorie: ${echapper(favori.categorie)}</small></p>
         <div class="actions">
-          <button class="supprimer" data-index="${index}">Supprimer</button>
+          <button class="supprimer" data-id="${favori.id}">Supprimer</button>
         </div>
       `;
       listeFavoris.appendChild(favoriElement);
     });
 
   // Écouter les clics sur les boutons "Supprimer"
-  document.querySelectorAll('.supprimer').forEach(bouton => {
+  listeFavoris.querySelectorAll('.supprimer').forEach(bouton => {
     bouton.addEventListener('click', (e) => {
-      const index = parseInt(e.target.getAttribute('data-index'));
-      supprimerFavori(index);
+      // On supprime par identifiant, pas par position dans la liste filtrée
+      const id = e.target.getAttribute('data-id');
+      supprimerFavori(id);
     });
   });
 }
@@ -69,8 +86,9 @@ function ajouterFavori(titre, url, categorie) {
     return;
   }
 
-  // Ajouter le favori
+  // Ajouter le favori (identifiant unique pour la suppression)
   favoris.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
     titre: titre,
     url: url,
     categorie: categorie,
@@ -81,8 +99,12 @@ function ajouterFavori(titre, url, categorie) {
   afficherFavoris();
 }
 
-// Supprimer un favori
-function supprimerFavori(index) {
+// Supprimer un favori par son identifiant
+function supprimerFavori(id) {
+  const index = favoris.findIndex(favori => favori.id === id);
+  if (index === -1) {
+    return;
+  }
   favoris.splice(index, 1);
   sauvegarderFavoris();
   afficherFavoris();
